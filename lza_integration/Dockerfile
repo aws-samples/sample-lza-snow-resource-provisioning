@@ -24,11 +24,13 @@ RUN git --version
 RUN aws --version
 RUN python3.13 --version
 
-# Create non-root user
-RUN groupadd -r appuser && useradd -r -g appuser appuser
+# Create non-root user with specific UID/GID for Lambda compatibility
+RUN groupadd -g 1001 appuser && \
+    useradd -u 1001 -g appuser -m -s /bin/bash appuser
 
-# Set permissions for Lambda execution
-RUN chmod 755 . && chown -R appuser:appuser .
+# Set proper permissions for Lambda execution
+RUN chown -R appuser:appuser ${LAMBDA_TASK_ROOT} && \
+    chmod -R 755 ${LAMBDA_TASK_ROOT}
 
 # Switch to non-root user
 USER appuser
