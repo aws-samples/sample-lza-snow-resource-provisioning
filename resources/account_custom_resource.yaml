@@ -1,0 +1,61 @@
+# Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+# SPDX-License-Identifier: MIT-0
+
+AWSTemplateFormatVersion: '2010-09-09'
+Description: 'Custom resource for YAML file updates'
+
+Parameters:
+  AccountName:
+    Type: String
+    Description: Name of the AWS account to be created
+    AllowedPattern: ^[a-zA-Z0-9]+(-[a-zA-Z0-9]+)*$
+    MinLength: 3
+    MaxLength: 50
+    ConstraintDescription: >-
+      Account name must only contain letters, numbers, and hyphens.
+      It cannot start or end with a hyphen.
+    Default: test-account
+  Description:
+    Type: String
+    Description: Description for the AWS account
+    MinLength: 1
+    MaxLength: 250
+    AllowedPattern: ^[a-zA-Z0-9\s\-_\.,:()]+$
+    ConstraintDescription: >-
+      Description can only contain alphanumeric characters, spaces,
+      and the following special characters: - _ . , : ( )
+    Default: Test AWS account for development purposes
+  Email:
+    Type: String
+    Description: Email address for the AWS account root user
+    AllowedPattern: ^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$
+    ConstraintDescription: Must be a valid email address
+    MinLength: 5
+    MaxLength: 64
+    NoEcho: false
+  OrganizationalUnit:
+    Type: String
+    Description: AWS Organizations OU where the account will be created
+    Default: Workloads
+  TaskId:
+    Type: String
+    Description: TaskId from the parent custom resource
+    Default: NA
+
+Resources:
+  AddNewAccount:
+    Type: Custom::AccountsYaml
+    Properties:
+      ServiceTimeout: 180
+      ServiceToken: !ImportValue AccountCreationLambdaFunctionARN
+      FeatureType: add_account
+      AccountName: !Ref AccountName
+      Description: !Ref Description
+      Email: !Ref Email
+      OrganizationalUnit: !Ref OrganizationalUnit
+      TaskId: !Ref TaskId
+
+Outputs:
+  UpdateResult:
+    Description: "Result of the YAML update operation"
+    Value: !GetAtt AddNewAccount.Result

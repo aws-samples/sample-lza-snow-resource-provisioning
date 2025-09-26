@@ -1,0 +1,17 @@
+{
+    "RequestType": "Create",
+    "ResourceProperties": {
+        "FeatureType": "add_vpc",
+        "TaskId": "RSM-5833",
+        "AccountName": "customer-bu-product-nonprod",
+        "AccountType": "nonprod",
+        "Region": "eu-west-2",
+        "ApplicationType": "Internal",
+        "ApplicationHA": "SingleAZ",
+        "ThirdAZ": "No",
+        "VPCCIDR": "172.16.0.0/20",
+        "CostCenter": "1234",
+        "Environment": "bat",
+        "BusinessUnit": "bu"
+    }
+  }

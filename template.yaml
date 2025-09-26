@@ -1,0 +1,310 @@
+# Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+# SPDX-License-Identifier: MIT-0
+
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  python3.13
+
+  Sample SAM Template for LZA Service Now integration.
+
+Parameters:
+  LZARepositoryName:
+    Type: String
+    Description: The name of the CodeCommit repository
+    Default: "aws-accelerator-config"
+  LZARepositoryBranchName:
+    Type: String
+    Description: The name of the CodeCommit repository's target branch
+    Default: main
+  LZARepositoryRegion:
+    Type: String
+    Description: The AWS region where the CodeCommit repository is hosted
+    Default: us-east-1
+  LZAAccountLambdaPermissionRole:
+    Type: String
+    Description: The ARN of IAM role used for updating CodeCommit repository
+    Default: arn:aws:iam::LZA_ACCOUNT_ID:role/LZAAccountSNOWIntegrationLambdaPermissionRole
+  RepositoryType:
+    Type: String
+    Description: The type of repository to use (codecommit or github)
+    Default: codecommit
+    AllowedValues:
+      - codecommit
+      - github
+  GitHubOwner:
+    Type: String
+    Description: The GitHub organization or user that owns the repository (required for GitHub repos)
+    Default: ""
+  GitHubTokenSecretName:
+    Type: String
+    Description: Name of the secret in AWS Secrets Manager containing GitHub token (required for GitHub repos)
+    Default: ""
+# More info about Globals: https://github.com/awslabs/serverless-application-model/blob/master/docs/globals.rst
+Globals:
+  Function:
+    Timeout: 300
+Conditions:
+  IsGitHub: !Equals
+    - !Ref RepositoryType
+    - "github"
+
+Resources:
+  ServiceCatalogUserGroup:
+    Type: AWS::IAM::Group
+    Properties:
+      GroupName: ServiceCatalogUsers
+
+  SCSyncUser:
+    Type: AWS::IAM::User
+    Properties:
+      Groups:
+        - !Ref ServiceCatalogUserGroup
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/AWSServiceCatalogAdminReadOnlyAccess
+      UserName: SCSyncUser
+      PermissionsBoundary: arn:aws:iam::aws:policy/AWSServiceCatalogAdminReadOnlyAccess
+
+  SCSyncUserAccessKey:
+    Type: AWS::IAM::AccessKey
+    Properties:
+      Status: Active
+      UserName: !Ref SCSyncUser
+
+  SCSyncUserSecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      SecretString: !Sub '{"AccessKeyId": "${SCSyncUserAccessKey}", "SecretAccessKey": "${SCSyncUserAccessKey.SecretAccessKey}"}'
+      Name: !Sub "${AWS::StackName}-scsyncuser-secret"
+      Description: SCSyncUserAccessKey
+      KmsKeyId: aws/secretsmanager
+
+  SCEndUser:
+    Type: AWS::IAM::User
+    Properties:
+      Groups:
+        - !Ref ServiceCatalogUserGroup
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/AWSServiceCatalogEndUserFullAccess
+      UserName: SCEndUser
+      PermissionsBoundary: arn:aws:iam::aws:policy/AWSServiceCatalogEndUserFullAccess
+
+  SCEndUserAccessKey:
+    Type: AWS::IAM::AccessKey
+    Properties:
+      Status: Active
+      UserName: !Ref SCEndUser
+
+  SCEndUserSecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      SecretString: !Sub '{"AccessKeyId": "${SCEndUserAccessKey}", "SecretAccessKey": "${SCEndUserAccessKey.SecretAccessKey}"}'
+      Name: !Sub "${AWS::StackName}-scenduser-secret"
+      Description: SCEndUserAccessKey
+      KmsKeyId: aws/secretsmanager
+
+  LZAIntegrationLambdaExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: LZAIntegrationLambdaExecutionRole-StaticNameDoNotChange # Static Role Name used for the cross account role configurations
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+      Policies:
+        - PolicyName: LZAAccountAssumeRole
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - sts:AssumeRole
+                Resource:
+                  - !Ref LZAAccountLambdaPermissionRole
+              - Effect: Allow
+                Action:
+                  - secretsmanager:GetSecretValue
+                Resource:
+                  - !If [
+                      IsGitHub,
+                      !Sub "arn:aws:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:${GitHubTokenSecretName}*",
+                      !Ref "AWS::NoValue",
+                    ]
+  LZAIntegrationLambdaFunction:
+    Type: AWS::Serverless::Function # More info about Function Resource: https://github.com/awslabs/serverless-application-model/blob/master/versions/2016-10-31.md#awsserverlessfunction
+    Properties:
+      PackageType: Image
+      Architectures:
+        - arm64
+      Environment:
+        Variables:
+          REPOSITORY_NAME: !Ref LZARepositoryName
+          MAIN_BRANCH: !Ref LZARepositoryBranchName
+          REGION: !Ref LZARepositoryRegion
+          LZA_ACCOUNT_ROLE_ARN: !Sub "${LZAAccountLambdaPermissionRole}"
+          REPO_TYPE: !Ref RepositoryType
+          GITHUB_OWNER: !If [IsGitHub, !Ref GitHubOwner, !Ref "AWS::NoValue"]
+          GITHUB_TOKEN_SECRET_NAME:
+            !If [IsGitHub, !Ref GitHubTokenSecretName, !Ref "AWS::NoValue"]
+      KmsKeyArn: !Sub "arn:aws:kms:${AWS::Region}:${AWS::AccountId}:alias/aws/lambda"
+      Role: !GetAtt LZAIntegrationLambdaExecutionRole.Arn
+
+    Metadata:
+      Dockerfile: Dockerfile
+      DockerContext: ./lza_integration
+      DockerTag: python3.13-v1
+
+  # Service Catalog Portfolio
+  ServiceCatalogPortfolio:
+    Type: AWS::ServiceCatalog::Portfolio
+    Properties:
+      DisplayName: LZA Infrastructure Portfolio
+      Description: Portfolio containing infrastructure products for AWS Account and VPC creation
+      ProviderName: Platform Engineering Team
+
+  # Service Catalog Product
+  ServiceCatalogAccountProduct:
+    Type: AWS::ServiceCatalog::CloudFormationProduct
+    Properties:
+      Name: Account Creation Product
+      Description: Creates a new AWS Account in the Organization and initiates PR in Landing Zone setup
+      Owner: Platform Engineering Team
+      Distributor: Platform Engineering Team
+      SupportDescription: For any issues, contact support@myorg.com
+      SupportEmail: support@myorg.com
+      SupportUrl: https://support.myorg.com
+      ProvisioningArtifactParameters:
+        - Description: v1.1
+          Info:
+            LoadTemplateFromURL: !Sub "https://aws-accelerator-assets-${AWS::AccountId}-${AWS::Region}.s3.${AWS::Region}.amazonaws.com/LZAServiceNow/account_custom_resource.yaml"
+          Name: v1.1
+
+  # Associate Account Product with Portfolio
+  PortfolioProductAssociation:
+    Type: AWS::ServiceCatalog::PortfolioProductAssociation
+    Properties:
+      PortfolioId: !Ref ServiceCatalogPortfolio
+      ProductId: !Ref ServiceCatalogAccountProduct
+
+  SCSyncUserPortfolioPrincipalAssociation:
+    Type: AWS::ServiceCatalog::PortfolioPrincipalAssociation
+    Properties:
+      PortfolioId: !Ref ServiceCatalogPortfolio
+      PrincipalARN: !GetAtt SCSyncUser.Arn
+      PrincipalType: IAM
+
+  SCEndUserPortfolioPrincipalAssociation:
+    Type: AWS::ServiceCatalog::PortfolioPrincipalAssociation
+    Properties:
+      PortfolioId: !Ref ServiceCatalogPortfolio
+      PrincipalARN: !GetAtt SCEndUser.Arn
+      PrincipalType: IAM
+
+  # Launch Constraint for Account Product
+  PortfolioLaunchConstraint:
+    Type: AWS::ServiceCatalog::LaunchRoleConstraint
+    Properties:
+      PortfolioId: !Ref ServiceCatalogPortfolio
+      ProductId: !Ref ServiceCatalogAccountProduct
+      RoleArn: !GetAtt ServiceCatalogRole.Arn
+      Description: "Launch Constraint for Account Creation Product"
+
+  # Service Catalog Product
+  ServiceCatalogVPCProduct:
+    Type: AWS::ServiceCatalog::CloudFormationProduct
+    Properties:
+      Name: VPC Creation Product
+      Description: Creates a new VPC with specified configuration in the target account and initeate PR in LZA
+      Owner: Platform Engineering Team
+      Distributor: Platform Engineering Team
+      SupportDescription: For any issues, contact support@myorg.com
+      SupportEmail: support@myorg.com
+      SupportUrl: https://support.myorg.com
+      ProvisioningArtifactParameters:
+        - Description: v1.1
+          Info:
+            LoadTemplateFromURL: !Sub "https://aws-accelerator-assets-${AWS::AccountId}-${AWS::Region}.s3.${AWS::Region}.amazonaws.com/LZAServiceNow/vpc_custom_resource.yaml"
+          Name: v1.1
+
+  # Associate VPC Product with Portfolio
+  PortfolioProductAssociationVPC:
+    Type: AWS::ServiceCatalog::PortfolioProductAssociation
+    Properties:
+      PortfolioId: !Ref ServiceCatalogPortfolio
+      ProductId: !Ref ServiceCatalogVPCProduct
+
+  # Launch Constraint for VPC Product
+  PortfolioLaunchConstraintVPC:
+    Type: AWS::ServiceCatalog::LaunchRoleConstraint
+    Properties:
+      PortfolioId: !Ref ServiceCatalogPortfolio
+      ProductId: !Ref ServiceCatalogVPCProduct
+      RoleArn: !GetAtt ServiceCatalogRole.Arn
+      Description: "Launch Constraint for S3 Bucket Product"
+
+  # IAM Role for Service Catalog
+  ServiceCatalogRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: servicecatalog.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/AWSServiceCatalogAdminFullAccess
+      Policies:
+        - PolicyName: S3BucketAccess
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - s3:ListBucket
+                Resource:
+                  - !Sub "arn:aws:s3:::aws-accelerator-assets-${AWS::AccountId}-${AWS::Region}/LZAServiceNow/*"
+              - Effect: Allow
+                Action:
+                  - s3:GetObject
+                  - s3:GetObjectAcl
+                Resource:
+                  - !Sub "arn:aws:s3:::sc-*"
+              - Effect: Allow
+                Action:
+                  - lambda:InvokeFunction
+                Resource:
+                  - !GetAtt LZAIntegrationLambdaFunction.Arn
+
+Outputs:
+  # Find out more about other implicit resources you can reference within SAM
+  # https://github.com/awslabs/serverless-application-model/blob/master/docs/internals/generated_resources.rst#api
+  LZAIntegrationLambdaFunction:
+    Description: "LZA Integration Lambda Function ARN"
+    Value: !GetAtt LZAIntegrationLambdaFunction.Arn
+    Export:
+      Name: AccountCreationLambdaFunctionARN
+  PortfolioId:
+    Description: ID of the created Service Catalog Portfolio
+    Value: !Ref ServiceCatalogPortfolio
+  AccountProductId:
+    Description: ID of the created Service Catalog Product for Account Creation
+    Value: !Ref ServiceCatalogAccountProduct
+  VPCProductId:
+    Description: ID of the created Service Catalog Product for VPC Creation
+    Value: !Ref ServiceCatalogVPCProduct
+  ServiceCatalogRoleArn:
+    Description: ARN of the Service Catalog IAM Role
+    Value: !GetAtt ServiceCatalogRole.Arn
+  LZAAccountLambdaPermissionRoleName:
+    Description: ARN of the Management Account Lambda Permission Role
+    Value: !Ref LZAAccountLambdaPermissionRole
+  LZAIntegrationLambdaExecutionRoleArn:
+    Description: ARN of the LZA Integration Lambda Execution Role
+    Value: !GetAtt LZAIntegrationLambdaExecutionRole.Arn

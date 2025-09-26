@@ -1,0 +1,89 @@
+# Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+# SPDX-License-Identifier: MIT-0
+
+AWSTemplateFormatVersion: '2010-09-09'
+Description: 'Custom resource for YAML file updates'
+
+Parameters:
+  AccountName:
+    Type: String
+    Description: Name of the AWS account to be created
+    AllowedPattern: ^[a-zA-Z0-9]+(-[a-zA-Z0-9]+)*$
+    MinLength: 3
+    MaxLength: 50
+    ConstraintDescription: >-
+      Account name must only contain letters, numbers, and hyphens.
+      It cannot start or end with a hyphen.
+    Default: test-account
+  TaskId:
+    Type: String
+    Description: TaskId from the parent custom resource
+    Default: NA
+  AccountType:
+    Type: String
+    Description: Type of account to create
+    AllowedValues: ['nonprod', 'prod', 'shared']
+    Default: nonprod
+  Region:
+    Type: String
+    Description: Region for the VPC
+    Default: eu-west-2
+  ApplicationType:
+    Type: String
+    Description: Application type for the VPC
+    AllowedValues: ['Internal', 'External']
+    Default: Internal
+  ApplicationHA:
+    Type: String
+    Description: Application HA for the VPC
+    AllowedValues: ['SingleAZ', 'MultiAZ']
+    Default: SingleAZ
+  ThirdAZ: 
+    Type: String
+    Description: Include Third AZ for the VPC
+    AllowedValues: ['Yes', 'No']
+    Default: 'No'
+  VPCCIDR:
+    Type: String
+    Description: IP range (CIDR notation) for your VPC
+    AllowedPattern: ^(([0-9]|[1-9][0-9]|1[0-9]{2}|2[0-4][0-9]|25[0-5])\.){3}([0-9]|[1-9][0-9]|1[0-9]{2}|2[0-4][0-9]|25[0-5])(\/([0-9]|[1-2][0-9]|3[0-2]))?$
+    ConstraintDescription: CIDR block parameter must be in the form x.x.x.x/16-28
+    Default: 10.0.0.0/16
+  CostCenter:
+    Type: String
+    Description: Cost center for the VPC
+    Default: cc0558
+  Environment:
+    Type: String
+    Description: Environment for the VPC
+    AllowedValues: ['dev', 'bat', 'int', 'pre', 'prd', 'int1']
+    Default: dev
+  BusinessUnit:
+    Type: String
+    Description: Business unit for the VPC
+    Default: bu
+    AllowedPattern: ^[a-zA-Z0-9]+(-[a-zA-Z0-9]+)*$
+
+Resources:
+  AddNewVPC:
+    Type: Custom::AccountsYaml
+    Properties:
+      ServiceTimeout: 180
+      ServiceToken: !ImportValue AccountCreationLambdaFunctionARN
+      FeatureType: add_vpc
+      AccountName: !Ref AccountName
+      TaskId: !Ref TaskId
+      AccountType: !Ref AccountType
+      Region: !Ref Region
+      ApplicationType: !Ref ApplicationType
+      ApplicationHA: !Ref ApplicationHA
+      ThirdAZ: !Ref ThirdAZ
+      VPCCIDR: !Ref VPCCIDR
+      CostCenter: !Ref CostCenter
+      Environment: !Ref Environment
+      BusinessUnit: !Ref BusinessUnit
+
+Outputs:
+  UpdateResult:
+    Description: "Result of the YAML update operation"
+    Value: !GetAtt AddNewVPC.Result

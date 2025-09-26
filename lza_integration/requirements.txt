@@ -1,0 +1,22 @@
+# Core AWS SDK
+boto3==1.37.8
+botocore==1.37.8
+# Git operations
+GitPython==3.1.44
+# YAML handling
+ruamel.yaml==0.18.10
+# Required dependencies for GitPython
+gitdb==4.0.12
+smmap==5.0.2
+# Required for ruamel.yaml
+ruamel.yaml.clib==0.2.12
+# Required cfnresponse
+regex==2024.11.6
+urllib3==2.5.0
+# Development dependencies (optional)
+pytest==8.3.5; python_version >= "3.13"
+# Security constraints
+setuptools>=75.8.2 # Not directly required, security update
+pip>=25.0.1 # Not directly required, security update
+wheel>=0.45.1 # Not directly required, security update
+requests

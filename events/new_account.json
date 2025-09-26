@@ -1,0 +1,11 @@
+{
+  "RequestType": "Create",
+  "ResourceProperties": {
+      "FeatureType": "add_account",
+      "TaskId": "RSM-5832",
+      "AccountName": "TestAccount",
+      "Description": "Test Account",
+      "Email": "newaccount@example.com",
+      "OrganizationalUnit": "Infrastructure"
+  }
+}
