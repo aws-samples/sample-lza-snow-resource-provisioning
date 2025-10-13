@@ -65,20 +65,6 @@ Resources:
       UserName: SCSyncUser
       PermissionsBoundary: arn:aws:iam::aws:policy/AWSServiceCatalogAdminReadOnlyAccess
 
-  SCSyncUserAccessKey:
-    Type: AWS::IAM::AccessKey
-    Properties:
-      Status: Active
-      UserName: !Ref SCSyncUser
-
-  SCSyncUserSecret:
-    Type: AWS::SecretsManager::Secret
-    Properties:
-      SecretString: !Sub '{"AccessKeyId": "${SCSyncUserAccessKey}", "SecretAccessKey": "${SCSyncUserAccessKey.SecretAccessKey}"}'
-      Name: !Sub "${AWS::StackName}-scsyncuser-secret"
-      Description: SCSyncUserAccessKey
-      KmsKeyId: aws/secretsmanager
-
   SCEndUser:
     Type: AWS::IAM::User
     Properties:
@@ -88,20 +74,6 @@ Resources:
         - arn:aws:iam::aws:policy/AWSServiceCatalogEndUserFullAccess
       UserName: SCEndUser
       PermissionsBoundary: arn:aws:iam::aws:policy/AWSServiceCatalogEndUserFullAccess
-
-  SCEndUserAccessKey:
-    Type: AWS::IAM::AccessKey
-    Properties:
-      Status: Active
-      UserName: !Ref SCEndUser
-
-  SCEndUserSecret:
-    Type: AWS::SecretsManager::Secret
-    Properties:
-      SecretString: !Sub '{"AccessKeyId": "${SCEndUserAccessKey}", "SecretAccessKey": "${SCEndUserAccessKey.SecretAccessKey}"}'
-      Name: !Sub "${AWS::StackName}-scenduser-secret"
-      Description: SCEndUserAccessKey
-      KmsKeyId: aws/secretsmanager
 
   LZAIntegrationLambdaExecutionRole:
     Type: AWS::IAM::Role
