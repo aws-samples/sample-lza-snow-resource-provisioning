@@ -11,7 +11,7 @@ The application uses several AWS resources, including Lambda functions. These re
 
 ## Diagram
 
-![LZA ServiceNow Integration Architecture](resources/architecture.png)
+![LZA ServiceNow Integration Architecture](resources/architecture_v_1.0.png)
 
 ## Create Cross account lambda execution role in Management account (Only for CodeCommit)
 
