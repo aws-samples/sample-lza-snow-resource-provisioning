@@ -12,7 +12,7 @@ smmap==5.0.2
 ruamel.yaml.clib==0.2.12
 # Required cfnresponse
 regex==2024.11.6
-urllib3==2.5.0
+urllib3==2.6.3
 # Development dependencies (optional)
 pytest==8.3.5; python_version >= "3.13"
 # Security constraints
